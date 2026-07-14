@@ -68,7 +68,7 @@ namespace TiaV21Mcp
         }
     }
 
-    internal sealed class McpServer : IDisposable
+    internal sealed partial class McpServer : IDisposable
     {
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
         private TiaPortal _portal;
@@ -86,7 +86,7 @@ namespace TiaV21Mcp
                 object response = HandleLine(line);
                 if (response != null)
                 {
-                    Console.Out.WriteLine(_json.Serialize(response));
+                    Console.Out.WriteLine(ToAsciiJson(_json.Serialize(response)));
                     Console.Out.Flush();
                 }
             }
@@ -148,16 +148,17 @@ namespace TiaV21Mcp
                 { "serverInfo", new Dictionary<string, object>
                     {
                         { "name", "tia-v21-openness" },
-                        { "version", "0.1.0" }
+                        { "version", "1.0.0" }
                     }
                 },
-                { "instructions", "Read-only TIA Portal V21 Openness tools. Attach before reading projects, devices, PLC software, or blocks." }
+                { "instructions", "TIA Portal V21 offline engineering tools. Attach first. Mutating operations require confirm=true; online download and CPU control are intentionally unavailable." }
             };
         }
 
         private object ToolsList()
         {
             object noArgs = Schema(new Dictionary<string, object>());
+            object fullArgs = ExtendedArgumentsSchema();
             var processIdProperties = new Dictionary<string, object>
             {
                 { "processId", new Dictionary<string, object>
@@ -178,7 +179,21 @@ namespace TiaV21Mcp
                         Tool("tia_list_projects", "List projects currently open in the attached TIA Portal process.", noArgs),
                         Tool("tia_list_devices", "List top-level hardware devices in all open projects.", noArgs),
                         Tool("tia_list_plc_software", "Find PLC software containers recursively in all hardware devices.", noArgs),
-                        Tool("tia_list_blocks", "List PLC blocks recursively, including language and consistency state.", noArgs)
+                        Tool("tia_list_blocks", "List PLC blocks recursively, including language and consistency state.", noArgs),
+                        Tool("tia_open_project", "Open an existing .ap21 project. Requires projectPath and confirm=true.", fullArgs),
+                        Tool("tia_create_project", "Create a V21 project. Requires directoryPath, newProjectName and confirm=true.", fullArgs),
+                        Tool("tia_save_project", "Save a project. Requires projectName and confirm=true.", fullArgs),
+                        Tool("tia_close_project", "Close a project without saving. Requires projectName and confirm=true.", fullArgs),
+                        Tool("tia_compile_plc", "Compile PLC software and return hierarchical diagnostics. Requires softwareName and confirm=true.", fullArgs),
+                        Tool("tia_export_block", "Export one PLC block as SimaticML XML. Requires softwareName, blockName and filePath.", fullArgs),
+                        Tool("tia_import_block", "Import/overwrite a block XML. Requires softwareName, filePath and confirm=true.", fullArgs),
+                        Tool("tia_delete_block", "Delete a PLC block. Requires softwareName, blockName and confirmName equal to blockName.", fullArgs),
+                        Tool("tia_list_external_sources", "List PLC external source objects.", noArgs),
+                        Tool("tia_import_external_source", "Create an external source from a file. Requires softwareName, sourceName, filePath and confirm=true.", fullArgs),
+                        Tool("tia_generate_blocks_from_source", "Generate blocks from an external source. Requires softwareName, sourceName and confirm=true.", fullArgs),
+                        Tool("tia_list_tag_tables", "List PLC tag tables and their tags.", noArgs),
+                        Tool("tia_export_tag_table", "Export a tag table as SimaticML XML. Requires softwareName, tagTableName and filePath.", fullArgs),
+                        Tool("tia_import_tag_table", "Import/overwrite a tag table XML. Requires softwareName, filePath and confirm=true.", fullArgs)
                     }
                 }
             };
@@ -201,6 +216,20 @@ namespace TiaV21Mcp
                     case "tia_list_devices": value = ListDevices(); break;
                     case "tia_list_plc_software": value = ListPlcSoftware(false); break;
                     case "tia_list_blocks": value = ListPlcSoftware(true); break;
+                    case "tia_open_project": value = OpenProject(arguments); break;
+                    case "tia_create_project": value = CreateProject(arguments); break;
+                    case "tia_save_project": value = SaveProject(arguments); break;
+                    case "tia_close_project": value = CloseProject(arguments); break;
+                    case "tia_compile_plc": value = CompilePlc(arguments); break;
+                    case "tia_export_block": value = ExportBlock(arguments); break;
+                    case "tia_import_block": value = ImportBlock(arguments); break;
+                    case "tia_delete_block": value = DeleteBlock(arguments); break;
+                    case "tia_list_external_sources": value = ListExternalSources(); break;
+                    case "tia_import_external_source": value = ImportExternalSource(arguments); break;
+                    case "tia_generate_blocks_from_source": value = GenerateBlocksFromSource(arguments); break;
+                    case "tia_list_tag_tables": value = ListTagTables(); break;
+                    case "tia_export_tag_table": value = ExportTagTable(arguments); break;
+                    case "tia_import_tag_table": value = ImportTagTable(arguments); break;
                     default: return ToolError("Unknown tool: " + name);
                 }
 
@@ -527,6 +556,19 @@ namespace TiaV21Mcp
         private static void Log(string message)
         {
             Console.Error.WriteLine("[tia-v21-mcp] " + message);
+        }
+
+        private static string ToAsciiJson(string value)
+        {
+            StringBuilder output = new StringBuilder(value.Length);
+            foreach (char c in value)
+            {
+                if (c > 127)
+                    output.Append("\\u").Append(((int)c).ToString("x4"));
+                else
+                    output.Append(c);
+            }
+            return output.ToString();
         }
     }
 }

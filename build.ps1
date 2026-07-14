@@ -32,7 +32,8 @@ New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
     /reference:System.Web.Extensions.dll `
     "/reference:$(Join-Path $ApiDirectory 'Siemens.Engineering.Base.dll')" `
     "/reference:$(Join-Path $ApiDirectory 'Siemens.Engineering.Step7.dll')" `
-    (Join-Path $ProjectRoot 'TiaV21Mcp.cs')
+    (Join-Path $ProjectRoot 'TiaV21Mcp.cs') `
+    (Join-Path $ProjectRoot 'TiaV21Mcp.Extended.cs')
 
 if ($LASTEXITCODE -ne 0) {
     throw "C# compilation failed with exit code $LASTEXITCODE"
